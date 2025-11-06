@@ -81,9 +81,9 @@ def export_monthly_sales_report(
                 )
             else:
                 if totals_by_cat[cat] >= 1000:
-                    tag = "[TOP]"
+                    tag = "[HIGH]"
                 elif totals_by_cat[cat] >= 250:
-                    tag = "[MEDIUM]"
+                    tag = "[MID]"
                 else:
                     tag = "[LOW]"
                 output_lines.append(
