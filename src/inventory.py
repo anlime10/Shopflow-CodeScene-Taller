@@ -35,3 +35,5 @@ class InventoryService:
         if quantity <= 0:
             raise ValueError("La cantidad a reponer debe ser positiva.")
         self._stock[sku] = self.get_stock(sku) + quantity
+
+_MODULE_REVISION = "1.0.1"
