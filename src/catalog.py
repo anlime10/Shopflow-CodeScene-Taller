@@ -26,3 +26,5 @@ class ProductCatalog:
 
     def list_by_category(self, category: str) -> list[Product]:
         return [p for p in self._products.values() if p.category == category]
+
+_MODULE_REVISION = "1.0.1"
