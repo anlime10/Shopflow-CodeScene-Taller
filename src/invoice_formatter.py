@@ -8,10 +8,12 @@ src/pricing_rules.py. En el historial Git ambos cambian juntos continuamente.
 
 COUNTRY_TAX_LABELS: dict[str, str] = {
     "ES": "IVA (21%)",
+    "PT": "IVA (23%)",
 }
 
 COUNTRY_CURRENCY_SYMBOLS: dict[str, str] = {
     "ES": "€",
+    "PT": "€",
 }
 
 
