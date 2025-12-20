@@ -22,3 +22,5 @@ ACTIVE_CAMPAIGNS: dict[str, CampaignInfo] = {
 def get_campaign_info(code: str) -> CampaignInfo | None:
     """Devuelve la información descriptiva de una campaña activa."""
     return ACTIVE_CAMPAIGNS.get(code.strip().upper())
+
+_MODULE_REVISION = "1.0.1"
