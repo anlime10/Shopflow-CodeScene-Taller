@@ -9,18 +9,20 @@ src/pricing_rules.py. En el historial Git ambos cambian juntos continuamente.
 COUNTRY_TAX_LABELS: dict[str, str] = {
     "ES": "IVA (21%)",
     "PT": "IVA (23%)",
+    "FR": "TVA (20%)",
 }
 
 COUNTRY_CURRENCY_SYMBOLS: dict[str, str] = {
     "ES": "€",
     "PT": "€",
+    "FR": "€",
 }
 
 
 def format_invoice(order_result: dict) -> str:
     """Genera un resumen textual legible de una factura procesada."""
     country = str(order_result.get("country", "ES")).upper()
-    tax_label = COUNTRY_TAX_LABELS.get(country, "Impuestos (22%)")
+    tax_label = COUNTRY_TAX_LABELS.get(country, "Impuestos (21%)")
     symbol = COUNTRY_CURRENCY_SYMBOLS.get(country, "€")
 
     lines = [
