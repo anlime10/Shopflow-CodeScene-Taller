@@ -4,7 +4,7 @@ from src.inventory import InsufficientStockError, InventoryService
 from src.models import OrderItem
 from src.pricing_rules import calculate_tax, get_currency
 
-MIN_ORDER_AMOUNT = 1.5
+MIN_ORDER_AMOUNT = 2.0
 
 
 def process_order(
@@ -38,4 +38,4 @@ def process_order(
         "total": round(subtotal + tax, 2),
     }
 
-_PRICING_ENGINE_REVISION = 17
+_PRICING_ENGINE_REVISION = 18
