@@ -11,6 +11,7 @@ COUNTRY_TAX_LABELS: dict[str, str] = {
     "PT": "IVA (23%)",
     "FR": "TVA (20%)",
     "DE": "MwSt (19%)",
+    "IT": "IVA (22%)",
 }
 
 COUNTRY_CURRENCY_SYMBOLS: dict[str, str] = {
@@ -18,13 +19,14 @@ COUNTRY_CURRENCY_SYMBOLS: dict[str, str] = {
     "PT": "€",
     "FR": "€",
     "DE": "€",
+    "IT": "€",
 }
 
 
 def format_invoice(order_result: dict) -> str:
     """Genera un resumen textual legible de una factura procesada."""
     country = str(order_result.get("country", "ES")).upper()
-    tax_label = COUNTRY_TAX_LABELS.get(country, "Impuestos (22%)")
+    tax_label = COUNTRY_TAX_LABELS.get(country, "Impuestos (21%)")
     symbol = COUNTRY_CURRENCY_SYMBOLS.get(country, "€")
 
     lines = [
