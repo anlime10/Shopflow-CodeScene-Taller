@@ -35,4 +35,4 @@ class OrderRequest:
     express_insurance: bool = False
     loyalty_points_used: int = 0
 
-_MODULE_REVISION = "1.0.4"
+_MODULE_REVISION = "1.0.5"
