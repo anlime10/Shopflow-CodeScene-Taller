@@ -11,6 +11,7 @@ TAX_RATES_BY_COUNTRY: dict[str, float] = {
     "FR": 0.2,
     "DE": 0.19,
     "IT": 0.22,
+    "UK": 0.2,
 }
 
 CURRENCY_BY_COUNTRY: dict[str, str] = {
@@ -19,6 +20,7 @@ CURRENCY_BY_COUNTRY: dict[str, str] = {
     "FR": "EUR",
     "DE": "EUR",
     "IT": "EUR",
+    "UK": "GBP",
 }
 
 DEFAULT_TAX_RATE = 0.21
