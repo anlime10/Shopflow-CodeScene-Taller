@@ -4,7 +4,7 @@ from src.inventory import InsufficientStockError, InventoryService
 from src.models import OrderItem
 from src.pricing_rules import calculate_tax, get_currency
 
-BASE_STANDARD_SHIPPING = 6.09
+BASE_STANDARD_SHIPPING = 6.19
 VIP_THRESHOLD = 100.0
 
 
@@ -59,4 +59,4 @@ def process_order(
         "total": round(subtotal - discount + shipping_cost + tax, 2),
     }
 
-_PRICING_ENGINE_REVISION = 31
+_PRICING_ENGINE_REVISION = 32
