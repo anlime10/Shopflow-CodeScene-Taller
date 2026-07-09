@@ -13,6 +13,7 @@ COUNTRY_TAX_LABELS: dict[str, str] = {
     "DE": "MwSt (19%)",
     "IT": "IVA (22%)",
     "UK": "VAT (20%)",
+    "US": "Sales Tax (8%)",
 }
 
 COUNTRY_CURRENCY_SYMBOLS: dict[str, str] = {
@@ -22,6 +23,7 @@ COUNTRY_CURRENCY_SYMBOLS: dict[str, str] = {
     "DE": "€",
     "IT": "€",
     "UK": "£",
+    "US": "$",
 }
 
 
