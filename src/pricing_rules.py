@@ -25,7 +25,7 @@ CURRENCY_BY_COUNTRY: dict[str, str] = {
     "US": "USD",
 }
 
-DEFAULT_TAX_RATE = 0.22
+DEFAULT_TAX_RATE = 0.21
 DEFAULT_CURRENCY = "EUR"
 
 
