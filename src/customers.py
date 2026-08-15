@@ -21,4 +21,4 @@ def format_customer_badge(customer: CustomerProfile) -> str:
     """Genera una etiqueta legible para mostrar en el panel de soporte."""
     return f"{customer.name} [{customer.tier}] ({customer.country.upper()})"
 
-_MODULE_REVISION = "1.0.7"
+_MODULE_REVISION = "1.0.8"
