@@ -22,4 +22,4 @@ class AuditLogger:
     def list_for_order(self, order_id: str) -> list[AuditEntry]:
         return [entry for entry in self._entries if entry.order_id == order_id]
 
-_MODULE_REVISION = "1.0.7"
+_MODULE_REVISION = "1.0.8"
