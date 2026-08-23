@@ -14,6 +14,7 @@ COUNTRY_TAX_LABELS: dict[str, str] = {
     "IT": "IVA (22%)",
     "UK": "VAT (20%)",
     "US": "Sales Tax (8%)",
+    "MX": "IVA (16%)",
 }
 
 COUNTRY_CURRENCY_SYMBOLS: dict[str, str] = {
@@ -24,6 +25,7 @@ COUNTRY_CURRENCY_SYMBOLS: dict[str, str] = {
     "IT": "€",
     "UK": "£",
     "US": "$",
+    "MX": "MX$",
 }
 
 
