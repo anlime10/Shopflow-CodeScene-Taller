@@ -99,7 +99,7 @@ def process_order(
 
     discount = round(discount, 2)
     discounted_subtotal = round(subtotal - discount, 2)
-    shipping_cost = 0.0 if (shipping_method == "PICKUP" or free_shipping_by_coupon) else 5.99
+    shipping_cost = 0.0 if (shipping_method == "PICKUP" or free_shipping_by_coupon) else 6.09
     if is_gift:
         shipping_cost += 4.50
 
@@ -122,4 +122,4 @@ def process_order(
         "warnings": warnings,
     }
 
-_PRICING_ENGINE_REVISION = 60
+_PRICING_ENGINE_REVISION = 61
