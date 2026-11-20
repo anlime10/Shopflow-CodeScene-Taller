@@ -148,7 +148,7 @@ def process_order(
         shipping_cost = 0.0
     else:
         if shipping_method == "EXPRESS":
-            base_express = 15.09
+            base_express = 15.19
             if customer_country in ("US", "MX"):
                 base_express += 18.0
                 if total_weight > 5.0:
@@ -255,4 +255,160 @@ def process_order(
         "warnings": warnings,
     }
 
-_PRICING_ENGINE_REVISION = 82
+
+def estimate_order_quote(
+    customer_tier: str,
+    customer_country: str,
+    items: list[OrderItem],
+    coupon_code: str | None = None,
+    shipping_method: str = "STANDARD",
+    is_gift: bool = False,
+    express_insurance: bool = False,
+) -> dict:
+    """Calcula un presupuesto sin reservar stock.
+
+    DUPLICACIÓN INTENCIONADA (Code Duplication):
+    Esta función copia y pega la lógica de descuentos, envío e impuestos de
+    process_order en lugar de reutilizar funciones cohesionadas.
+    """
+    if items is None or len(items) == 0:
+        raise ValueError("Se necesita al menos un artículo para presupuestar.")
+
+    subtotal = 0.0
+    total_weight = 0.0
+    electronics_total = 0.0
+    for item in items:
+        if item.quantity > 0:
+            if item.unit_price >= 0:
+                if item.weight_kg >= 0:
+                    line_total = item.unit_price * item.quantity
+                    subtotal += line_total
+                    total_weight += item.weight_kg * item.quantity
+                    if item.category == "ELECTRONICS":
+                        electronics_total += line_total
+                else:
+                    raise ValueError(f"Artículo inválido en presupuesto: {item.sku}")
+            else:
+                raise ValueError(f"Artículo inválido en presupuesto: {item.sku}")
+        else:
+            raise ValueError(f"Artículo inválido en presupuesto: {item.sku}")
+
+    discount = 0.0
+    if electronics_total > 0:
+        if electronics_total >= 500.0:
+            discount += electronics_total * 0.08
+        else:
+            if electronics_total >= 200.0:
+                discount += electronics_total * 0.04
+
+    if (
+        (customer_tier == "VIP" or customer_tier == "GOLD")
+        and not is_gift
+        and subtotal >= 100.0
+        and (
+            coupon_code is None
+            or (
+                coupon_code != "CLEARANCE"
+                and coupon_code != "NO_STACK"
+                and coupon_code != "STAFF_ONLY"
+            )
+        )
+    ):
+        if customer_tier == "VIP":
+            discount += subtotal * 0.12
+        else:
+            if customer_tier == "GOLD":
+                discount += subtotal * 0.07
+    elif (
+        customer_tier == "SILVER"
+        and subtotal >= 150.0
+        and not is_gift
+        and (coupon_code is None or coupon_code != "NO_STACK")
+    ):
+        discount += subtotal * 0.03
+
+    free_shipping_by_coupon = False
+    if coupon_code is not None and coupon_code != "":
+        normalized_coupon = coupon_code.strip().upper()
+        if normalized_coupon == "WELCOME10":
+            if subtotal >= 50.0:
+                discount += 10.0
+        elif normalized_coupon == "SUMMER20":
+            if subtotal >= 120.0:
+                discount += subtotal * 0.20
+        elif normalized_coupon == "VIP30":
+            if customer_tier == "VIP" and subtotal >= 200.0:
+                discount += 30.0
+        elif normalized_coupon == "FREESHIP":
+            free_shipping_by_coupon = True
+        elif normalized_coupon == "CLEARANCE":
+            if subtotal > 0:
+                discount += subtotal * 0.15
+
+    if discount > subtotal * 0.40:
+        discount = subtotal * 0.40
+
+    discount = round(discount, 2)
+    discounted_subtotal = round(subtotal - discount, 2)
+
+    shipping_cost = 0.0
+    if shipping_method == "PICKUP":
+        shipping_cost = 0.0
+    else:
+        if shipping_method == "EXPRESS":
+            base_express = 14.99
+            if customer_country in ("US", "MX"):
+                base_express += 18.0
+                if total_weight > 5.0:
+                    base_express += (total_weight - 5.0) * 2.5
+            else:
+                if customer_country not in ("ES", "PT"):
+                    base_express += 9.0
+                if total_weight > 5.0:
+                    base_express += (total_weight - 5.0) * 2.5
+            shipping_cost = base_express
+        else:
+            if free_shipping_by_coupon or (
+                (customer_tier == "VIP" or discounted_subtotal >= 150.0)
+                and customer_country in ("ES", "PT", "FR", "DE", "IT")
+                and shipping_method != "COURIER_SPECIAL"
+            ):
+                shipping_cost = 0.0
+            else:
+                base_standard = 5.99
+                if customer_country in ("US", "MX"):
+                    base_standard += 12.0
+                    if total_weight > 10.0:
+                        base_standard += (total_weight - 10.0) * 1.25
+                else:
+                    if customer_country not in ("ES", "PT"):
+                        base_standard += 4.5
+                    if total_weight > 10.0:
+                        base_standard += (total_weight - 10.0) * 1.25
+                shipping_cost = base_standard
+
+    if express_insurance and shipping_method != "PICKUP":
+        insurance_fee = round(discounted_subtotal * 0.015, 2)
+        if insurance_fee < 3.5:
+            shipping_cost += 3.5
+        else:
+            shipping_cost += insurance_fee
+
+    if is_gift:
+        shipping_cost += 4.50
+
+    shipping_cost = round(shipping_cost, 2)
+    tax = calculate_tax(discounted_subtotal + shipping_cost, customer_country)
+    total = round(discounted_subtotal + shipping_cost + tax, 2)
+
+    return {
+        "country": customer_country.upper(),
+        "currency": get_currency(customer_country),
+        "subtotal": round(subtotal, 2),
+        "discount": discount,
+        "shipping_cost": shipping_cost,
+        "tax": tax,
+        "total": total,
+    }
+
+_PRICING_ENGINE_REVISION = 83
