@@ -148,7 +148,7 @@ def process_order(
         shipping_cost = 0.0
     else:
         if shipping_method == "EXPRESS":
-            base_express = 15.09
+            base_express = 15.19
             if customer_country in ("US", "MX"):
                 base_express += 18.0
                 if total_weight > 5.0:
@@ -411,4 +411,4 @@ def estimate_order_quote(
         "total": total,
     }
 
-_PRICING_ENGINE_REVISION = 88
+_PRICING_ENGINE_REVISION = 89
