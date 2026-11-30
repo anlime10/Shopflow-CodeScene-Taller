@@ -18,5 +18,3 @@ def build_confirmation_body(order_result: dict) -> str:
         f"{total:.2f} {currency}.\n"
         "Gracias por confiar en ShopFlow."
     )
-
-_MODULE_REVISION = "1.0.13"

@@ -11,5 +11,3 @@ def get_service_status() -> dict[str, str]:
         "version": SERVICE_VERSION,
         "status": "ok",
     }
-
-_MODULE_REVISION = "1.0.13"

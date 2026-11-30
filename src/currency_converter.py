@@ -14,5 +14,3 @@ def convert_from_eur(amount_eur: float, target_currency: str) -> float:
     if rate is None:
         raise ValueError(f"Moneda no soportada: {target_currency}")
     return round(amount_eur * rate, 2)
-
-_MODULE_REVISION = "1.0.13"

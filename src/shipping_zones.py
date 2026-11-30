@@ -24,5 +24,3 @@ def estimated_delivery_days(country: str, method: str) -> int:
     zone = get_shipping_zone(country)
     base_days = {"IBERIA": 2, "EU": 4, "AMERICAS": 7, "INTERNATIONAL": 9}[zone]
     return max(1, base_days // 2) if method == "EXPRESS" else base_days
-
-_MODULE_REVISION = "1.0.13"

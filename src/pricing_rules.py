@@ -8,10 +8,10 @@ src/invoice_formatter.py porque ambos mantienen tablas separadas por país.
 TAX_RATES_BY_COUNTRY: dict[str, float] = {
     "ES": 0.21,
     "PT": 0.23,
-    "FR": 0.2,
+    "FR": 0.20,
     "DE": 0.19,
     "IT": 0.22,
-    "UK": 0.2,
+    "UK": 0.20,
     "US": 0.08,
     "MX": 0.16,
 }

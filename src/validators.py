@@ -14,5 +14,3 @@ def is_valid_country_code(code: str | None) -> bool:
 def clamp_percentage(value: float) -> float:
     """Limita un porcentaje al rango válido [0.0, 1.0]."""
     return max(0.0, min(1.0, value))
-
-_MODULE_REVISION = "1.0.13"

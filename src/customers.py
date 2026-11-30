@@ -20,5 +20,3 @@ def is_premium_customer(customer: CustomerProfile) -> bool:
 def format_customer_badge(customer: CustomerProfile) -> str:
     """Genera una etiqueta legible para mostrar en el panel de soporte."""
     return f"{customer.name} [{customer.tier}] ({customer.country.upper()})"
-
-_MODULE_REVISION = "1.0.13"
