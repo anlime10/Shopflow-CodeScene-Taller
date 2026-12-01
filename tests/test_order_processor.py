@@ -37,20 +37,7 @@ class TestOrderProcessor(unittest.TestCase):
         un OrderRequest, solo tendrás que cambiar el cuerpo de este método a:
             return process_order(request, inventory)
         """
-        return process_order(
-            order_id=request.order_id,
-            customer_name=request.customer_name,
-            customer_tier=request.customer_tier,
-            customer_country=request.customer_country,
-            items=request.items,
-            inventory=inventory,
-            coupon_code=request.coupon_code,
-            shipping_method=request.shipping_method,
-            is_gift=request.is_gift,
-            gift_message=request.gift_message,
-            express_insurance=request.express_insurance,
-            loyalty_points_used=request.loyalty_points_used,
-        )
+        return process_order(request, inventory)
 
     def _run_estimate_quote(self, request: OrderRequest) -> dict:
         """Helper centralizado para facilitar los Pasos 3 y 4 del taller.
@@ -59,15 +46,7 @@ class TestOrderProcessor(unittest.TestCase):
         un OrderRequest, solo tendrás que cambiar este método a:
             return estimate_order_quote(request)
         """
-        return estimate_order_quote(
-            customer_tier=request.customer_tier,
-            customer_country=request.customer_country,
-            items=request.items,
-            coupon_code=request.coupon_code,
-            shipping_method=request.shipping_method,
-            is_gift=request.is_gift,
-            express_insurance=request.express_insurance,
-        )
+        return estimate_order_quote(request)
 
     def test_standard_domestic_order_basic_flow(self) -> None:
         inventory = _build_default_inventory()

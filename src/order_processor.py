@@ -1,410 +1,289 @@
-"""Procesador principal de pedidos de ShopFlow.
+"""Procesador principal de pedidos de ShopFlow (versión refactorizada)."""
 
-ESTE ES EL HOTSPOT CRÍTICO DEL TALLER.
-Presenta deuda técnica acumulada tras meses de cambios rápidos:
-- Excess Number of Function Arguments (12 argumentos en process_order)
-- Deep, Nested Complexity (hasta 6 niveles de anidamiento)
-- Complex Conditionals (múltiples condiciones booleanas largas)
-- Brain Method / Large Method / Bumpy Road (una función gigante con 5 bloques anidados)
-- Code Duplication (lógica copiada y pegada entre process_order y estimate_order_quote)
-"""
+from dataclasses import dataclass
 
 from src.inventory import InsufficientStockError, InventoryService
-from src.models import OrderItem
+from src.models import OrderItem, OrderRequest
 from src.pricing_rules import calculate_tax, get_currency
 
+EU_FREE_SHIPPING_COUNTRIES = {"ES", "PT", "FR", "DE", "IT"}
+AMERICAS_COUNTRIES = {"US", "MX"}
+IBERIA_COUNTRIES = {"ES", "PT"}
+NON_STACKABLE_COUPONS = {"CLEARANCE", "NO_STACK"}
 
-def process_order(
-    order_id: str,
-    customer_name: str,
-    customer_tier: str,
-    customer_country: str,
+
+@dataclass(frozen=True)
+class _CartSummary:
+    subtotal: float
+    total_weight: float
+    electronics_total: float
+
+
+def _validate_item(item: OrderItem, inventory: InventoryService | None) -> None:
+    if item.quantity <= 0:
+        raise ValueError(f"Cantidad inválida para {item.sku}")
+    if item.unit_price < 0:
+        raise ValueError(f"Precio negativo en {item.sku}")
+    if item.weight_kg < 0:
+        raise ValueError(f"Peso negativo en {item.sku}")
+    if inventory is not None and not inventory.has_stock(item.sku, item.quantity):
+        raise InsufficientStockError(f"Sin stock suficiente para SKU {item.sku}")
+
+
+def _summarize_items(
     items: list[OrderItem],
-    inventory: InventoryService,
-    coupon_code: str | None = None,
-    shipping_method: str = "STANDARD",
-    is_gift: bool = False,
-    gift_message: str = "",
-    express_insurance: bool = False,
-    loyalty_points_used: int = 0,
-) -> dict:
-    """Valida, calcula precios, descuenta stock y genera el resultado del pedido."""
-    warnings: list[str] = []
+    inventory: InventoryService | None = None,
+) -> _CartSummary:
+    if not items:
+        raise ValueError("El pedido debe contener al menos un artículo.")
+
     subtotal = 0.0
     total_weight = 0.0
     electronics_total = 0.0
-    books_count = 0
 
-    # --- BLOQUE 1: Validación de entrada, artículos y stock (anidamiento profundo) ---
-    if order_id is not None and order_id != "" and customer_name is not None and customer_name != "":
-        if items is not None and len(items) > 0:
-            for item in items:
-                if item is not None:
-                    if item.quantity > 0:
-                        if item.unit_price >= 0:
-                            if item.weight_kg >= 0:
-                                if inventory.has_stock(item.sku, item.quantity):
-                                    line_total = item.unit_price * item.quantity
-                                    subtotal += line_total
-                                    total_weight += item.weight_kg * item.quantity
-                                    if item.category == "ELECTRONICS":
-                                        electronics_total += line_total
-                                    elif item.category == "BOOKS":
-                                        books_count += item.quantity
-                                else:
-                                    raise InsufficientStockError(
-                                        f"Sin stock suficiente para SKU {item.sku}"
-                                    )
-                            else:
-                                raise ValueError(f"Peso negativo en {item.sku}")
-                        else:
-                            raise ValueError(f"Precio negativo en {item.sku}")
-                    else:
-                        raise ValueError(f"Cantidad inválida para {item.sku}")
-                else:
-                    raise ValueError("Artículo nulo en el pedido.")
-        else:
-            raise ValueError("El pedido debe contener al menos un artículo.")
-    else:
-        raise ValueError("order_id y customer_name son obligatorios.")
+    for item in items:
+        _validate_item(item, inventory)
+        line_total = item.unit_price * item.quantity
+        subtotal += line_total
+        total_weight += item.weight_kg * item.quantity
+        if item.category == "ELECTRONICS":
+            electronics_total += line_total
 
-    # --- BLOQUE 2: Descuentos por volumen, nivel y cupón (Bumpy Road + Complex Conditional) ---
-    discount = 0.0
+    return _CartSummary(subtotal, total_weight, electronics_total)
 
-    if electronics_total > 0:
-        if electronics_total >= 500.0:
-            discount += electronics_total * 0.08
-        else:
-            if electronics_total >= 200.0:
-                discount += electronics_total * 0.04
-            elif electronics_total >= 100.0 and customer_tier == "INTERNAL_TEST":
-                discount += electronics_total * 0.02
 
-    if (
-        (customer_tier == "VIP" or customer_tier == "GOLD")
-        and not is_gift
-        and subtotal >= 100.0
-        and (
-            coupon_code is None
-            or (
-                coupon_code != "CLEARANCE"
-                and coupon_code != "NO_STACK"
-                and coupon_code != "STAFF_ONLY"
-            )
-        )
-    ):
-        if customer_tier == "VIP":
-            discount += subtotal * 0.12
-        else:
-            if customer_tier == "GOLD":
-                discount += subtotal * 0.07
-    elif (
-        customer_tier == "SILVER"
-        and subtotal >= 150.0
-        and not is_gift
-        and (coupon_code is None or coupon_code != "NO_STACK")
-    ):
-        discount += subtotal * 0.03
+def _calculate_electronics_discount(electronics_total: float) -> float:
+    if electronics_total >= 500.0:
+        return electronics_total * 0.08
+    if electronics_total >= 200.0:
+        return electronics_total * 0.04
+    return 0.0
 
-    free_shipping_by_coupon = False
-    if coupon_code is not None and coupon_code != "":
-        normalized_coupon = coupon_code.strip().upper()
-        if normalized_coupon == "WELCOME10":
-            if subtotal >= 50.0:
-                if customer_country != "BLOCKED":
-                    discount += 10.0
-            else:
-                warnings.append("Cupón WELCOME10 requiere un mínimo de 50.00.")
-        elif normalized_coupon == "SUMMER20":
-            if subtotal >= 120.0:
-                if not (is_gift and books_count > 50):
-                    discount += subtotal * 0.20
-            else:
-                warnings.append("Cupón SUMMER20 requiere un mínimo de 120.00.")
-        elif normalized_coupon == "VIP30":
-            if customer_tier == "VIP" and subtotal >= 200.0:
-                if customer_country != "BLOCKED":
-                    discount += 30.0
-            else:
-                warnings.append("Cupón VIP30 solo aplica a clientes VIP con mínimo 200.00.")
-        elif normalized_coupon == "FREESHIP":
-            free_shipping_by_coupon = True
-        elif normalized_coupon == "CLEARANCE":
-            if subtotal > 0:
-                discount += subtotal * 0.15
-        else:
-            warnings.append(f"Cupón desconocido: {normalized_coupon}")
 
-    if discount > subtotal * 0.40:
-        discount = subtotal * 0.40
+def _calculate_tier_discount(request: OrderRequest, subtotal: float) -> float:
+    if request.is_gift:
+        return 0.0
+    if request.customer_tier == "SILVER" and subtotal >= 150.0:
+        return subtotal * 0.03
+    if subtotal < 100.0 or request.coupon_code in NON_STACKABLE_COUPONS:
+        return 0.0
+    if request.customer_tier == "VIP":
+        return subtotal * 0.12
+    if request.customer_tier == "GOLD":
+        return subtotal * 0.07
+    return 0.0
+
+
+def _apply_coupon(
+    request: OrderRequest,
+    subtotal: float,
+) -> tuple[float, bool, list[str]]:
+    if not request.coupon_code:
+        return 0.0, False, []
+
+    code = request.coupon_code.strip().upper()
+    if code == "FREESHIP":
+        return 0.0, True, []
+    if code == "CLEARANCE":
+        return subtotal * 0.15, False, []
+    if code == "WELCOME10":
+        if subtotal >= 50.0:
+            return 10.0, False, []
+        return 0.0, False, ["Cupón WELCOME10 requiere un mínimo de 50.00."]
+    if code == "SUMMER20":
+        if subtotal >= 120.0:
+            return subtotal * 0.20, False, []
+        return 0.0, False, ["Cupón SUMMER20 requiere un mínimo de 120.00."]
+    if code == "VIP30":
+        if request.customer_tier == "VIP" and subtotal >= 200.0:
+            return 30.0, False, []
+        return 0.0, False, ["Cupón VIP30 solo aplica a clientes VIP con mínimo 200.00."]
+
+    return 0.0, False, [f"Cupón desconocido: {code}"]
+
+
+def _calculate_discounts(
+    request: OrderRequest,
+    summary: _CartSummary,
+) -> tuple[float, bool, list[str]]:
+    coupon_discount, free_shipping, warnings = _apply_coupon(request, summary.subtotal)
+    total_discount = (
+        _calculate_electronics_discount(summary.electronics_total)
+        + _calculate_tier_discount(request, summary.subtotal)
+        + coupon_discount
+    )
+
+    max_discount = summary.subtotal * 0.40
+    if total_discount > max_discount:
+        total_discount = max_discount
         warnings.append("Descuento limitado al tope máximo del 40%.")
 
-    discount = round(discount, 2)
-    discounted_subtotal = round(subtotal - discount, 2)
+    return round(total_discount, 2), free_shipping, warnings
 
-    # --- BLOQUE 3: Envío, seguro, regalo e impuestos (Bumpy Road + Deep Nesting) ---
-    shipping_cost = 0.0
-    if shipping_method == "PICKUP":
-        shipping_cost = 0.0
+
+def _calculate_express_shipping(country: str, total_weight: float) -> float:
+    cost = 14.99
+    if country in AMERICAS_COUNTRIES:
+        cost += 18.0
+    elif country not in IBERIA_COUNTRIES:
+        cost += 9.0
+    if total_weight > 5.0:
+        cost += (total_weight - 5.0) * 2.5
+    return cost
+
+
+def _qualifies_for_free_standard_shipping(
+    request: OrderRequest,
+    discounted_subtotal: float,
+    free_shipping_by_coupon: bool,
+) -> bool:
+    if free_shipping_by_coupon:
+        return True
+    is_eu = request.customer_country in EU_FREE_SHIPPING_COUNTRIES
+    return is_eu and (request.customer_tier == "VIP" or discounted_subtotal >= 150.0)
+
+
+def _calculate_standard_shipping(country: str, total_weight: float) -> float:
+    cost = 5.99
+    if country in AMERICAS_COUNTRIES:
+        cost += 12.0
+    elif country not in IBERIA_COUNTRIES:
+        cost += 4.5
+    if total_weight > 10.0:
+        cost += (total_weight - 10.0) * 1.25
+    return cost
+
+
+def _calculate_shipping_cost(
+    request: OrderRequest,
+    total_weight: float,
+    discounted_subtotal: float,
+    free_shipping_by_coupon: bool,
+) -> float:
+    if request.shipping_method == "PICKUP":
+        shipping = 0.0
+    elif request.shipping_method == "EXPRESS":
+        shipping = _calculate_express_shipping(request.customer_country, total_weight)
+    elif _qualifies_for_free_standard_shipping(
+        request, discounted_subtotal, free_shipping_by_coupon
+    ):
+        shipping = 0.0
     else:
-        if shipping_method == "EXPRESS":
-            base_express = 14.99
-            if customer_country in ("US", "MX"):
-                base_express += 18.0
-                if total_weight > 5.0:
-                    base_express += (total_weight - 5.0) * 2.5
-            else:
-                if customer_country not in ("ES", "PT"):
-                    base_express += 9.0
-                if total_weight > 5.0:
-                    base_express += (total_weight - 5.0) * 2.5
-            shipping_cost = base_express
-        else:
-            if free_shipping_by_coupon or (
-                (customer_tier == "VIP" or discounted_subtotal >= 150.0)
-                and customer_country in ("ES", "PT", "FR", "DE", "IT")
-                and shipping_method != "COURIER_SPECIAL"
-            ):
-                shipping_cost = 0.0
-            else:
-                base_standard = 5.99
-                if customer_country in ("US", "MX"):
-                    base_standard += 12.0
-                    if total_weight > 10.0:
-                        base_standard += (total_weight - 10.0) * 1.25
-                else:
-                    if customer_country not in ("ES", "PT"):
-                        base_standard += 4.5
-                    if total_weight > 10.0:
-                        base_standard += (total_weight - 10.0) * 1.25
-                shipping_cost = base_standard
+        shipping = _calculate_standard_shipping(request.customer_country, total_weight)
 
-    if express_insurance and shipping_method != "PICKUP":
-        insurance_fee = round(discounted_subtotal * 0.015, 2)
-        if insurance_fee < 3.5:
-            shipping_cost += 3.5
-        else:
-            shipping_cost += insurance_fee
+    if request.express_insurance and request.shipping_method != "PICKUP":
+        shipping += max(3.5, round(discounted_subtotal * 0.015, 2))
+    if request.is_gift:
+        shipping += 4.50
 
-    gift_fee = 0.0
-    if is_gift:
-        gift_fee = 4.50
-        if gift_message is not None and gift_message != "":
-            if len(gift_message) > 120:
-                warnings.append("Mensaje de regalo recortado a 120 caracteres.")
-                gift_message = gift_message[:120]
+    return round(shipping, 2)
 
-    shipping_cost = round(shipping_cost + gift_fee, 2)
-    tax = calculate_tax(discounted_subtotal + shipping_cost, customer_country)
+
+def _sanitize_gift_message(request: OrderRequest) -> tuple[str, list[str]]:
+    if not request.is_gift:
+        return "", []
+    if len(request.gift_message) > 120:
+        return request.gift_message[:120], ["Mensaje de regalo recortado a 120 caracteres."]
+    return request.gift_message, []
+
+
+def _calculate_loyalty_redemption(
+    gross_total: float,
+    loyalty_points_used: int,
+) -> tuple[float, int, list[str]]:
+    if loyalty_points_used <= 0:
+        return 0.0, 0, []
+
+    max_value = round(gross_total * 0.20, 2)
+    requested_value = round(loyalty_points_used * 0.05, 2)
+    if requested_value > max_value:
+        return (
+            max_value,
+            int(max_value / 0.05),
+            ["Canje de puntos limitado al 20% del total."],
+        )
+    return requested_value, loyalty_points_used, []
+
+
+def _calculate_earned_points(discounted_subtotal: float, customer_tier: str) -> int:
+    base_points = int(discounted_subtotal // 10)
+    if customer_tier == "VIP":
+        return base_points * 2
+    if customer_tier == "GOLD":
+        return int(base_points * 1.5)
+    return base_points
+
+
+def _requires_manual_fraud_review(request: OrderRequest, final_total: float) -> bool:
+    high_standard = final_total >= 1500.0 and request.customer_tier == "STANDARD"
+    high_americas = final_total >= 3000.0 and request.customer_country in AMERICAS_COUNTRIES
+    bulky_express = len(request.items) > 15 and request.shipping_method == "EXPRESS"
+    return high_standard or high_americas or bulky_express
+
+
+def process_order(request: OrderRequest, inventory: InventoryService) -> dict:
+    """Valida, calcula precios, descuenta stock y genera el resultado del pedido."""
+    if not request.order_id or not request.customer_name:
+        raise ValueError("order_id y customer_name son obligatorios.")
+
+    summary = _summarize_items(request.items, inventory=inventory)
+    discount, free_shipping, warnings = _calculate_discounts(request, summary)
+    discounted_subtotal = round(summary.subtotal - discount, 2)
+    shipping_cost = _calculate_shipping_cost(
+        request, summary.total_weight, discounted_subtotal, free_shipping
+    )
+    gift_message, gift_warnings = _sanitize_gift_message(request)
+    warnings.extend(gift_warnings)
+
+    tax = calculate_tax(discounted_subtotal + shipping_cost, request.customer_country)
     gross_total = round(discounted_subtotal + shipping_cost + tax, 2)
-
-    # --- BLOQUE 4: Puntos de fidelidad y revisión antifraude (Bumpy Road) ---
-    points_discount = 0.0
-    redeemed_points = 0
-    if loyalty_points_used > 0:
-        if gross_total > 0:
-            max_points_value = round(gross_total * 0.20, 2)
-            requested_value = round(loyalty_points_used * 0.05, 2)
-            if requested_value > max_points_value:
-                points_discount = max_points_value
-                redeemed_points = int(max_points_value / 0.05)
-                warnings.append("Canje de puntos limitado al 20% del total.")
-            else:
-                points_discount = requested_value
-                redeemed_points = loyalty_points_used
+    points_discount, redeemed_points, points_warnings = _calculate_loyalty_redemption(
+        gross_total, request.loyalty_points_used
+    )
+    warnings.extend(points_warnings)
 
     final_total = round(gross_total - points_discount, 2)
-
-    earned_points = int(discounted_subtotal // 10)
-    if earned_points > 0:
-        if customer_tier == "VIP":
-            earned_points *= 2
-        else:
-            if customer_tier == "GOLD":
-                earned_points = int(earned_points * 1.5)
-
-    requires_manual_review = False
-    if (
-        (final_total >= 1500.0 and customer_tier == "STANDARD" and not free_shipping_by_coupon)
-        or (final_total >= 3000.0 and customer_country in ("US", "MX"))
-        or (len(items) > 15 and shipping_method == "EXPRESS")
-        or (final_total >= 1500.0 and customer_tier == "STANDARD" and free_shipping_by_coupon)
-    ):
-        requires_manual_review = True
+    requires_review = _requires_manual_fraud_review(request, final_total)
+    if requires_review:
         warnings.append("Pedido marcado para revisión manual antifraude.")
 
-    # --- BLOQUE 5: Reserva de inventario y resultado ---
-    for item in items:
+    for item in request.items:
         inventory.reserve(item.sku, item.quantity)
 
     return {
-        "order_id": order_id,
-        "customer_name": customer_name,
-        "country": customer_country.upper(),
-        "currency": get_currency(customer_country),
-        "subtotal": round(subtotal, 2),
+        "order_id": request.order_id,
+        "customer_name": request.customer_name,
+        "country": request.customer_country.upper(),
+        "currency": get_currency(request.customer_country),
+        "subtotal": round(summary.subtotal, 2),
         "discount": discount,
         "shipping_cost": shipping_cost,
         "tax": tax,
         "points_discount": points_discount,
         "redeemed_points": redeemed_points,
-        "earned_points": earned_points,
+        "earned_points": _calculate_earned_points(discounted_subtotal, request.customer_tier),
         "total": final_total,
-        "requires_manual_review": requires_manual_review,
-        "gift_message": gift_message if is_gift else "",
+        "requires_manual_review": requires_review,
+        "gift_message": gift_message,
         "warnings": warnings,
     }
 
 
-def estimate_order_quote(
-    customer_tier: str,
-    customer_country: str,
-    items: list[OrderItem],
-    coupon_code: str | None = None,
-    shipping_method: str = "STANDARD",
-    is_gift: bool = False,
-    express_insurance: bool = False,
-) -> dict:
-    """Calcula un presupuesto sin reservar stock.
-
-    DUPLICACIÓN INTENCIONADA (Code Duplication):
-    Esta función copia y pega la lógica de descuentos, envío e impuestos de
-    process_order en lugar de reutilizar funciones cohesionadas.
-    """
-    if items is None or len(items) == 0:
-        raise ValueError("Se necesita al menos un artículo para presupuestar.")
-
-    subtotal = 0.0
-    total_weight = 0.0
-    electronics_total = 0.0
-    for item in items:
-        if item.quantity > 0:
-            if item.unit_price >= 0:
-                if item.weight_kg >= 0:
-                    line_total = item.unit_price * item.quantity
-                    subtotal += line_total
-                    total_weight += item.weight_kg * item.quantity
-                    if item.category == "ELECTRONICS":
-                        electronics_total += line_total
-                else:
-                    raise ValueError(f"Artículo inválido en presupuesto: {item.sku}")
-            else:
-                raise ValueError(f"Artículo inválido en presupuesto: {item.sku}")
-        else:
-            raise ValueError(f"Artículo inválido en presupuesto: {item.sku}")
-
-    discount = 0.0
-    if electronics_total > 0:
-        if electronics_total >= 500.0:
-            discount += electronics_total * 0.08
-        else:
-            if electronics_total >= 200.0:
-                discount += electronics_total * 0.04
-
-    if (
-        (customer_tier == "VIP" or customer_tier == "GOLD")
-        and not is_gift
-        and subtotal >= 100.0
-        and (
-            coupon_code is None
-            or (
-                coupon_code != "CLEARANCE"
-                and coupon_code != "NO_STACK"
-                and coupon_code != "STAFF_ONLY"
-            )
-        )
-    ):
-        if customer_tier == "VIP":
-            discount += subtotal * 0.12
-        else:
-            if customer_tier == "GOLD":
-                discount += subtotal * 0.07
-    elif (
-        customer_tier == "SILVER"
-        and subtotal >= 150.0
-        and not is_gift
-        and (coupon_code is None or coupon_code != "NO_STACK")
-    ):
-        discount += subtotal * 0.03
-
-    free_shipping_by_coupon = False
-    if coupon_code is not None and coupon_code != "":
-        normalized_coupon = coupon_code.strip().upper()
-        if normalized_coupon == "WELCOME10":
-            if subtotal >= 50.0:
-                discount += 10.0
-        elif normalized_coupon == "SUMMER20":
-            if subtotal >= 120.0:
-                discount += subtotal * 0.20
-        elif normalized_coupon == "VIP30":
-            if customer_tier == "VIP" and subtotal >= 200.0:
-                discount += 30.0
-        elif normalized_coupon == "FREESHIP":
-            free_shipping_by_coupon = True
-        elif normalized_coupon == "CLEARANCE":
-            if subtotal > 0:
-                discount += subtotal * 0.15
-
-    if discount > subtotal * 0.40:
-        discount = subtotal * 0.40
-
-    discount = round(discount, 2)
-    discounted_subtotal = round(subtotal - discount, 2)
-
-    shipping_cost = 0.0
-    if shipping_method == "PICKUP":
-        shipping_cost = 0.0
-    else:
-        if shipping_method == "EXPRESS":
-            base_express = 14.99
-            if customer_country in ("US", "MX"):
-                base_express += 18.0
-                if total_weight > 5.0:
-                    base_express += (total_weight - 5.0) * 2.5
-            else:
-                if customer_country not in ("ES", "PT"):
-                    base_express += 9.0
-                if total_weight > 5.0:
-                    base_express += (total_weight - 5.0) * 2.5
-            shipping_cost = base_express
-        else:
-            if free_shipping_by_coupon or (
-                (customer_tier == "VIP" or discounted_subtotal >= 150.0)
-                and customer_country in ("ES", "PT", "FR", "DE", "IT")
-                and shipping_method != "COURIER_SPECIAL"
-            ):
-                shipping_cost = 0.0
-            else:
-                base_standard = 5.99
-                if customer_country in ("US", "MX"):
-                    base_standard += 12.0
-                    if total_weight > 10.0:
-                        base_standard += (total_weight - 10.0) * 1.25
-                else:
-                    if customer_country not in ("ES", "PT"):
-                        base_standard += 4.5
-                    if total_weight > 10.0:
-                        base_standard += (total_weight - 10.0) * 1.25
-                shipping_cost = base_standard
-
-    if express_insurance and shipping_method != "PICKUP":
-        insurance_fee = round(discounted_subtotal * 0.015, 2)
-        if insurance_fee < 3.5:
-            shipping_cost += 3.5
-        else:
-            shipping_cost += insurance_fee
-
-    if is_gift:
-        shipping_cost += 4.50
-
-    shipping_cost = round(shipping_cost, 2)
-    tax = calculate_tax(discounted_subtotal + shipping_cost, customer_country)
+def estimate_order_quote(request: OrderRequest) -> dict:
+    """Calcula un presupuesto reutilizando la lógica de precios sin reservar stock."""
+    summary = _summarize_items(request.items, inventory=None)
+    discount, free_shipping, _ = _calculate_discounts(request, summary)
+    discounted_subtotal = round(summary.subtotal - discount, 2)
+    shipping_cost = _calculate_shipping_cost(
+        request, summary.total_weight, discounted_subtotal, free_shipping
+    )
+    tax = calculate_tax(discounted_subtotal + shipping_cost, request.customer_country)
     total = round(discounted_subtotal + shipping_cost + tax, 2)
 
     return {
-        "country": customer_country.upper(),
-        "currency": get_currency(customer_country),
-        "subtotal": round(subtotal, 2),
+        "country": request.customer_country.upper(),
+        "currency": get_currency(request.customer_country),
+        "subtotal": round(summary.subtotal, 2),
         "discount": discount,
         "shipping_cost": shipping_cost,
         "tax": tax,
