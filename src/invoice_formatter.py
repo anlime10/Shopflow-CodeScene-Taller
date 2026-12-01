@@ -1,39 +1,13 @@
-"""Formateador de facturas en texto plano.
+"""Formateador de facturas en texto plano (sin Change Coupling)."""
 
-NOTA PARA EL TALLER:
-Observa que este módulo define sus propios diccionarios de países, impuestos
-y símbolos de moneda en lugar de compartir una única fuente de verdad con
-src/pricing_rules.py. En el historial Git ambos cambian juntos continuamente.
-"""
-
-COUNTRY_TAX_LABELS: dict[str, str] = {
-    "ES": "IVA (21%)",
-    "PT": "IVA (23%)",
-    "FR": "TVA (20%)",
-    "DE": "MwSt (19%)",
-    "IT": "IVA (22%)",
-    "UK": "VAT (20%)",
-    "US": "Sales Tax (8%)",
-    "MX": "IVA (16%)",
-}
-
-COUNTRY_CURRENCY_SYMBOLS: dict[str, str] = {
-    "ES": "€",
-    "PT": "€",
-    "FR": "€",
-    "DE": "€",
-    "IT": "€",
-    "UK": "£",
-    "US": "$",
-    "MX": "MX$",
-}
+from src.pricing_rules import get_currency_symbol, get_tax_label
 
 
 def format_invoice(order_result: dict) -> str:
     """Genera un resumen textual legible de una factura procesada."""
     country = str(order_result.get("country", "ES")).upper()
-    tax_label = COUNTRY_TAX_LABELS.get(country, "Impuestos (21%)")
-    symbol = COUNTRY_CURRENCY_SYMBOLS.get(country, "€")
+    tax_label = get_tax_label(country)
+    symbol = get_currency_symbol(country)
 
     lines = [
         f"=== FACTURA {order_result['order_id']} ===",
